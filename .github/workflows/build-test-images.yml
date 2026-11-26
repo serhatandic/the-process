@@ -1,10 +1,6 @@
 name: build-test-images
 
 on:
-  push:
-    branches:
-      - "**"
-
   workflow_dispatch:
 
 concurrency:
