@@ -72,3 +72,4 @@ This container is a special beast. Besides having the testing dependencies insta
 This image is a small alpine image that contains necessary tools to run various scripts in our CI environment. It is not based on any of the images listed here.
 
 <!-- E2E scenario 21 newer commit -->
+<!-- E2E scenario 7 container-only change -->
