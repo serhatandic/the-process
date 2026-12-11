@@ -1,5 +1,5 @@
 # config variables
-DOCKER_REPO ?= ghcr.io/citusdata
+DOCKER_REPO ?= ghcr.io/serhatandic
 VERSIONS_FILE := ../../versions.json
 VERSIONS_SCRIPT := ../../.github/scripts/versions.py
 VERSIONS_PY := python3 $(VERSIONS_SCRIPT)

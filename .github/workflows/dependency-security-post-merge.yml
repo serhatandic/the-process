@@ -17,14 +17,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Generate GitHub App token
+      - name: Use fork GITHUB_TOKEN (fork isolation)
         id: app_token
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ vars.GH_APP_ID }}
-          private-key: ${{ secrets.GH_APP_KEY }}
-          owner: citusdata
-          repositories: the-process
+        env:
+          FORK_TOKEN: ${{ github.token }}
+        run: echo "token=${FORK_TOKEN}" >> "${GITHUB_OUTPUT}"
 
       # Now that the consolidated requirements PR has actually merged, close the
       # individual the-process Dependabot PRs it superseded. The set of packages
@@ -46,12 +43,12 @@ jobs:
           echo "Addressed packages: $addressed"
           for pkg in $addressed; do
             pkg_lc=$(printf '%s' "$pkg" | tr '[:upper:]' '[:lower:]')
-            nums=$(gh pr list --repo citusdata/the-process --state open \
+            nums=$(gh pr list --repo serhatandic/the-process --state open \
               --author "app/dependabot" --json number,title \
               | jq -r --arg p "$pkg_lc" \
                 '.[] | select((.title|ascii_downcase|split(" ")) as $w | $w[0]=="bump" and $w[1]==$p) | .number')
             for n in $nums; do
-              gh pr close "$n" --repo citusdata/the-process \
+              gh pr close "$n" --repo serhatandic/the-process \
                 --comment "Closing in favor of consolidated automated requirements sync PR #${THIS_PR} (addresses ${pkg})."
             done
           done

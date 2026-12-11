@@ -25,13 +25,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Generate GitHub App token
+      - name: Use fork GITHUB_TOKEN (fork isolation)
         id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ vars.GH_APP_ID }}
-          private-key: ${{ secrets.GH_APP_KEY }}
-          owner: citusdata
+        env:
+          FORK_TOKEN: ${{ github.token }}
+        run: echo "token=${FORK_TOKEN}" >> "${GITHUB_OUTPUT}"
 
       - name: Export GitHub App token to environment
         run: echo "GH_TOKEN=${{ steps.app-token.outputs.token }}" >> "$GITHUB_ENV"
@@ -45,7 +43,7 @@ jobs:
       - name: Checkout citus
         uses: actions/checkout@v4
         with:
-          repository: citusdata/citus
+          repository: serhatandic/citus
           ref: ${{ inputs.citus_ref || 'main' }}
           path: citus
           token: ${{ steps.app-token.outputs.token }}
@@ -65,7 +63,7 @@ jobs:
         id: alerts
         run: |
           gh api --paginate -H "Accept: application/vnd.github+json" \
-            "/repos/citusdata/citus/dependabot/alerts?state=open&per_page=100" \
+            "/repos/serhatandic/citus/dependabot/alerts?state=open&per_page=100" \
             | jq -s 'add // []' > alerts.json
           count=$(jq 'length' alerts.json)
           echo "count=$count" >> "$GITHUB_OUTPUT"
@@ -111,17 +109,17 @@ jobs:
             safe_push automation/dependency-security-sync "$CITUS_BASE_SHA"
           fi
 
-          pr_number=$(gh pr list --repo citusdata/citus --head automation/dependency-security-sync --state open --json number --jq '.[0].number // empty')
+          pr_number=$(gh pr list --repo serhatandic/citus --head automation/dependency-security-sync --state open --json number --jq '.[0].number // empty')
           if [ -z "$pr_number" ]; then
             gh pr create \
-              --repo citusdata/citus \
+              --repo serhatandic/citus \
               --base main \
               --head automation/dependency-security-sync \
               --title "Automated security dependency sync from Dependabot alerts" \
               --body $'Automated weekly security sync based on open Dependabot alerts.\n\nThis PR is managed by dependency-security-sync workflow.\n\nSupersedes the individual Dependabot PRs for: '"${ADDRESSED}"$'. Those PRs are intentionally left open and should be closed when this PR merges.' \
               --label dependencies \
               --draft
-            pr_number=$(gh pr list --repo citusdata/citus --head automation/dependency-security-sync --state open --json number --jq '.[0].number')
+            pr_number=$(gh pr list --repo serhatandic/citus --head automation/dependency-security-sync --state open --json number --jq '.[0].number')
           fi
           echo "CITUS_PR=$pr_number" >> "$GITHUB_ENV"
 
@@ -132,7 +130,7 @@ jobs:
           base=$(pipenv requirements)
           dev=$(pipenv requirements --dev-only)
           cd "$GITHUB_WORKSPACE"
-          ref="citusdata/citus#${CITUS_PR}"
+          ref="serhatandic/citus#${CITUS_PR}"
           base_header=$'# generated from Citus\'s Pipfile.lock (in src/test/regress) as of '"${ref}"$'\n# using `pipenv requirements > requirements.txt`, so as to avoid the\n# need for pipenv/pyenv in this image\n\n'
           dev_header=$'# generated from Citus\'s Pipfile.lock (in src/test/regress) as of '"${ref}"$'\n# using `pipenv requirements --dev-only > requirements.txt`, so as to avoid the\n# need for pipenv/pyenv in this image\n\n'
           for f in \
@@ -178,19 +176,19 @@ jobs:
           # this PR actually merges.
           body=$'Automated weekly requirements refresh based on open Dependabot alerts from citus.\n\nThis PR is managed by dependency-security-sync workflow.\n\n<!-- addressed: '"${ADDRESSED}"$' -->'
 
-          pr_number=$(gh pr list --repo citusdata/the-process --head automation/dependency-security-sync --state open --json number --jq '.[0].number // empty')
+          pr_number=$(gh pr list --repo serhatandic/the-process --head automation/dependency-security-sync --state open --json number --jq '.[0].number // empty')
           if [ -z "$pr_number" ]; then
             gh pr create \
-              --repo citusdata/the-process \
+              --repo serhatandic/the-process \
               --base master \
               --head automation/dependency-security-sync \
               --title "Automated requirements sync for Dependabot security alerts" \
               --body "$body" \
               --label dependencies \
               --draft
-            pr_number=$(gh pr list --repo citusdata/the-process --head automation/dependency-security-sync --state open --json number --jq '.[0].number')
+            pr_number=$(gh pr list --repo serhatandic/the-process --head automation/dependency-security-sync --state open --json number --jq '.[0].number')
           else
-            gh pr edit "$pr_number" --repo citusdata/the-process --body "$body"
+            gh pr edit "$pr_number" --repo serhatandic/the-process --body "$body"
           fi
           echo "THE_PROCESS_PR=$pr_number" >> "$GITHUB_ENV"
 

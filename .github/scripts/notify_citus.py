@@ -16,7 +16,7 @@ if str(SCRIPT_DIR) not in sys.path:
 import versions  # noqa: E402
 
 SECURITY_SYNC_BRANCH = "automation/dependency-security-sync"
-DISPATCH_ENDPOINT = "repos/citusdata/citus/dispatches"
+DISPATCH_ENDPOINT = "repos/serhatandic/citus/dispatches"
 
 
 def build_event(versions_data: dict, ref_name: str, sha: str) -> dict | None:

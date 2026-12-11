@@ -160,7 +160,7 @@ jobs:
     if: >-
       always() &&
       !cancelled() &&
-      github.repository == 'citusdata/the-process' &&
+      github.repository == 'serhatandic/the-process' &&
       needs.prepare_pgversion_matrix.result == 'success' &&
       (
         (
@@ -178,14 +178,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Generate GitHub App token
+      - name: Use fork GITHUB_TOKEN (fork isolation)
         id: app_token
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ vars.GH_APP_ID }}
-          private-key: ${{ secrets.GH_APP_KEY }}
-          owner: citusdata
-          repositories: citus
+        env:
+          FORK_TOKEN: ${{ github.token }}
+        run: echo "token=${FORK_TOKEN}" >> "${GITHUB_OUTPUT}"
 
       - name: Notify citus that CI images are ready
         env:
