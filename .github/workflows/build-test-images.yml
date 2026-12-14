@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - "**"
+    paths:
+      - "circleci/images/**"
+      - "versions.json"
+      - ".github/scripts/versions.py"
+      - ".github/scripts/notify_citus.py"
+      - ".github/workflows/build-test-images.yml"
 
   workflow_dispatch:
 
@@ -12,32 +18,34 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_name != 'master' && !startsWith(github.ref_name, 'release-') }}
 
 jobs:
   prepare_pgversion_matrix:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      # Need the repo checked out in order to read the file
       - uses: actions/checkout@v6
-      - id: get_versions
-        shell: bash
-        run: |
-          versions=$(cut -d= -f2 circleci/images/PG_VERSIONS | jq -R -s -c 'split("\n")[:-1]')
-          echo "pgversions=${versions}" >> "$GITHUB_OUTPUT"
+      - id: read_versions
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: >-
+          python3 .github/scripts/versions.py github-output versions.json
+          --ref-name="${REF_NAME}"
     outputs:
-      # Will look like '["15.17", "16.13", "17.9", "18.3"]'
-      pgversions: ${{ steps.get_versions.outputs.pgversions }}
+      # Will look like '["15.20","16.16","17.12"]'
+      pgversions: ${{ steps.read_versions.outputs.pgversions }}
+      is_release_branch: ${{ steps.read_versions.outputs.is_release_branch }}
 
   build_images_per_postgres:
     name: push-test-images-per-postgres
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
+      contents: read
       packages: write
     needs:
       - prepare_pgversion_matrix
     env:
-      RELEASE_FLAG: ${{ (github.ref_name == 'master' || startsWith(github.ref_name, 'release-')) && '1' || '' }}
+      IS_RELEASE_BRANCH: ${{ needs.prepare_pgversion_matrix.outputs.is_release_branch }}
     strategy:
       fail-fast: false
       matrix:
@@ -55,23 +63,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Build and publish release/dev image based on RELEASE_FLAG
+      # Build and publish release/dev image based on IS_RELEASE_BRANCH
       - name: Build & Push images
         run: |
           cd circleci/images
-          if [ -n "${RELEASE_FLAG}" ]; then
-            RELEASE=${RELEASE_FLAG} make push-${{ matrix.command }}-${{ matrix.pgversion }}
+          if [ "${IS_RELEASE_BRANCH}" = "true" ]; then
+            RELEASE=1 make push-${{ matrix.command }}-${{ matrix.pgversion }}
           else
             make push-${{ matrix.command }}-${{ matrix.pgversion }}
           fi
 
   build_images_shared:
     name: push-test-images-shared
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
+      contents: read
       packages: write
+    needs:
+      - prepare_pgversion_matrix
     env:
-      RELEASE_FLAG: ${{ (github.ref_name == 'master' || startsWith(github.ref_name, 'release-')) && '1' || '' }}
+      IS_RELEASE_BRANCH: ${{ needs.prepare_pgversion_matrix.outputs.is_release_branch }}
     strategy:
       fail-fast: false
       matrix:
@@ -88,12 +99,46 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Build and publish release/dev image based on RELEASE_FLAG
+      # Build and publish release/dev image based on IS_RELEASE_BRANCH
       - name: Build & Push images
         run: |
           cd circleci/images
-          if [ -n "${RELEASE_FLAG}" ]; then
-            RELEASE=${RELEASE_FLAG} make push-${{ matrix.command }}-all
+          if [ "${IS_RELEASE_BRANCH}" = "true" ]; then
+            RELEASE=1 make push-${{ matrix.command }}-all
           else
             make push-${{ matrix.command }}-all
           fi
+
+  notify_citus:
+    name: notify-citus
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    needs:
+      - prepare_pgversion_matrix
+      - build_images_per_postgres
+      - build_images_shared
+    if: >-
+      github.repository == 'citusdata/the-process' &&
+      needs.prepare_pgversion_matrix.outputs.is_release_branch == 'true'
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Generate GitHub App token
+        id: app_token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_KEY }}
+          owner: citusdata
+          repositories: citus
+
+      - name: Notify citus that CI images are ready
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: >-
+          python3 .github/scripts/notify_citus.py versions.json
+          --ref-name="${REF_NAME}"
+          --sha="${COMMIT_SHA}"
