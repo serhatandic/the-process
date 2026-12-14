@@ -53,7 +53,7 @@ class NotifyCitusScenarios(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 1)
         cmd, kwargs = calls[0]
-        self.assertEqual(cmd, ["gh", "api", "repos/citusdata/citus/dispatches", "--input", "-"])
+        self.assertEqual(cmd, ["gh", "api", "repos/serhatandic/citus/dispatches", "--input", "-"])
         self.assertEqual(
             json.loads(kwargs["input"]),
             {
